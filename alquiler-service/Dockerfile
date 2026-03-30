@@ -1,14 +1,21 @@
-# 1. Imagen base con Java 21
-FROM eclipse-temurin:21-jdk-alpine
-
-# 2. Directorio de trabajo dentro del contenedor
+# ---- STAGE 1: build con Maven + JDK 21 ----
+FROM maven:3.9-eclipse-temurin-21 AS build
 WORKDIR /app
 
-# 3. Copiar el archivo ejecutable (JAR) a la caja
-COPY target/alquiler-service-0.0.1-SNAPSHOT.jar app.jar
+# Copiamos primero el pom para aprovechar cache de dependencias
+COPY pom.xml .
+RUN mvn -q -e -DskipTests dependency:go-offline
 
-# 4. Abrir la ventana para que el tráfico entre
+# Copiamos el código y compilamos
+COPY src ./src
+RUN mvn -q -DskipTests package
+
+# ---- STAGE 2: runtime con JRE 21 (más ligero) ----
+FROM eclipse-temurin:21-jre
+WORKDIR /app
+
+# Copiamos el jar generado
+COPY --from=build /app/target/*.jar app.jar
+
 EXPOSE 8080
-
-# 5. Comando para encender el motor
-ENTRYPOINT ["java", "-jar", "app.jar"]
+ENTRYPOINT ["java","-jar","app.jar"]
